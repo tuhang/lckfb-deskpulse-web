@@ -229,9 +229,9 @@
               <div class="metric-sub" id="mNetSub">UL: --</div>
             </div>
             <div class="metric">
-              <div class="metric-lbl">SSD / DISK</div>
-              <div class="metric-val" style="color:var(--mint)" id="mSsd">--%</div>
-              <div class="metric-sub" id="mSsdSub">--C</div>
+              <div class="metric-lbl">TYPING KPM</div>
+              <div class="metric-val" style="color:var(--mint)" id="mKpm">0</div>
+              <div class="metric-sub" id="mKpmSub">KEYS 0 · PK 0</div>
             </div>
             <div class="metric">
               <div class="metric-lbl">FAN / POWER</div>
@@ -270,15 +270,16 @@
             <span class="card-sub" id="curRotLbl">ROT: --</span>
           </div>
           <div class="field">
-            <label>当前模式（7 合 1）</label>
+            <label>当前模式（8 合 1）</label>
             <div class="btn-row" id="modeBtns">
-              <button class="btn" data-mode="0" onclick="setMode(0)">0 监控</button>
-              <button class="btn" data-mode="1" onclick="setMode(1)">1 液位缸</button>
-              <button class="btn" data-mode="2" onclick="setMode(2)">2 红绿灯</button>
-              <button class="btn" data-mode="3" onclick="setMode(3)">3 沙漏</button>
-              <button class="btn" data-mode="4" onclick="setMode(4)">4 音乐频谱</button>
-              <button class="btn" data-mode="5" onclick="setMode(5)">5 心流/Orca</button>
-              <button class="btn" data-mode="6" onclick="setMode(6)">6 相机</button>
+              <button class="btn" data-mode="0" onclick="setMode(0)">0 系统监控</button>
+              <button class="btn" data-mode="1" onclick="setMode(1)">1 Orca Agent</button>
+              <button class="btn" data-mode="2" onclick="setMode(2)">2 液位缸</button>
+              <button class="btn" data-mode="3" onclick="setMode(3)">3 红绿灯</button>
+              <button class="btn" data-mode="4" onclick="setMode(4)">4 沙漏</button>
+              <button class="btn" data-mode="5" onclick="setMode(5)">5 音乐频谱</button>
+              <button class="btn" data-mode="6" onclick="setMode(6)">6 专注心流</button>
+              <button class="btn" data-mode="7" onclick="setMode(7)">7 相机</button>
             </div>
           </div>
           <div class="field">
@@ -301,10 +302,20 @@
 
           <div class="toggle-row"><span>显示 12 核热力条 (btop++)</span><input type="checkbox" id="cfgCores" checked onchange="pushConfig()" /></div>
           <div class="toggle-row"><span>显示双向实时网速波形</span><input type="checkbox" id="cfgNet" checked onchange="pushConfig()" /></div>
-          <div class="toggle-row"><span>显示 SSD 磁盘进度条</span><input type="checkbox" id="cfgSsd" checked onchange="pushConfig()" /></div>
+          <div class="toggle-row"><span>显示 KPM 打字转速条 (btop++)</span><input type="checkbox" id="cfgSsd" checked onchange="pushConfig()" /></div>
           <div class="toggle-row"><span>陀螺仪自动旋转</span><input type="checkbox" id="cfgAutoRot" checked onchange="pushConfig()" /></div>
           <div class="toggle-row"><span>上下 180° 方向纠偏翻转</span><input type="checkbox" id="cfgRotInv" onchange="pushConfig()" /></div>
           <div class="toggle-row"><span>红绿灯自动联动 Orca Agent 状态</span><input type="checkbox" id="cfgOrcaAuto" checked onchange="pushConfig()" /></div>
+          <div class="field" style="margin-top:8px">
+            <label>Orca 状态轮询频率（非 Orca 页自动降频至 ≥30s 省性能）</label>
+            <select id="cfgOrcaPoll" onchange="pushConfig()">
+              <option value="10" selected>每 10 秒（推荐，兼顾实时与低占用）</option>
+              <option value="15">每 15 秒（省电）</option>
+              <option value="30">每 30 秒（极简）</option>
+              <option value="5">每 5 秒（高频）</option>
+              <option value="0">仅切页 / 点击手动刷新（0 后台轮询）</option>
+            </select>
+          </div>
           <div class="field" style="margin-top:8px">
             <label><span>久坐护眼提醒阈值 (分钟)</span><span id="sitLimVal">45m</span></label>
             <input type="range" id="cfgSitLim" min="15" max="90" step="5" value="45"
@@ -346,7 +357,10 @@
         <div class="card">
           <div class="card-head">
             <span class="card-title">心流 KPM / 久坐护眼 & Orca 联动</span>
-            <button class="btn" onclick="sendCmd('sit_reset')">重置久坐计时</button>
+            <div class="btn-row">
+              <button class="btn" onclick="sendCmd('orca_refresh')">刷新 Orca</button>
+              <button class="btn" onclick="sendCmd('sit_reset')">重置久坐</button>
+            </div>
           </div>
           <div class="metrics-grid" style="margin-bottom:8px">
             <div class="metric">
@@ -500,7 +514,7 @@ async function lockRot(r) {
 }
 
 async function setDnd(state, lbl, sub) {
-  await apiPost('/api/config', { mode: 2, dnd: state, dnd_lbl: lbl, dnd_sub: sub });
+  await apiPost('/api/config', { mode: 3, dnd: state, dnd_lbl: lbl, dnd_sub: sub });
   pollStatus();
 }
 
@@ -514,6 +528,7 @@ async function pushConfig() {
     auto_rot: document.getElementById('cfgAutoRot').checked,
     rot_inv: document.getElementById('cfgRotInv').checked,
     orca_auto: document.getElementById('cfgOrcaAuto').checked,
+    orca_poll_sec: Number(document.getElementById('cfgOrcaPoll').value),
     sit_limit_min: Number(document.getElementById('cfgSitLim').value),
   });
 }
@@ -550,8 +565,9 @@ async function pollStatus() {
     document.getElementById('mRamSub').textContent = `${(t.ram_g||0).toFixed(1)} / ${(t.ram_t||0).toFixed(0)} GB`;
     document.getElementById('mNet').textContent = '▼ ' + fmtRate(t.net_dk || 0);
     document.getElementById('mNetSub').textContent = '▲ ' + fmtRate(t.net_uk || 0);
-    document.getElementById('mSsd').textContent = (t.ssd_u ?? 0).toFixed(0) + '%';
-    document.getElementById('mSsdSub').textContent = `${(t.ssd_t||0).toFixed(0)}°C · R:${(t.ssd_r||0).toFixed(1)} W:${(t.ssd_w||0).toFixed(1)}`;
+    const f0 = d.flow || {};
+    document.getElementById('mKpm').textContent = (f0.kpm ?? 0) + ' /m';
+    document.getElementById('mKpmSub').textContent = `KEYS ${f0.keys_today || 0} · PK ${f0.kpm_peak || 0}`;
     document.getElementById('mFan').textContent = (t.fan || 0) > 0 ? (t.fan + ' RPM') : ((t.bat||100) + '%');
     document.getElementById('mBatSub').textContent = t.ac ? 'AC POWER' : ('BAT ' + (t.bat||0) + '%');
 
@@ -586,6 +602,7 @@ async function pollStatus() {
       document.getElementById('cfgAutoRot').checked = !!c.auto_rot;
       document.getElementById('cfgRotInv').checked = !!c.rot_inv;
       document.getElementById('cfgOrcaAuto').checked = d.orca_auto !== false;
+      if (d.orca_poll_sec !== undefined) document.getElementById('cfgOrcaPoll').value = String(d.orca_poll_sec);
       const sl = d.sit_limit_min || 45;
       document.getElementById('cfgSitLim').value = sl;
       document.getElementById('sitLimVal').textContent = sl + 'm';

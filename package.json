@@ -1,0 +1,11 @@
+{
+  "name": "lckfb-deskpulse-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone Web Control Console & Web Flasher for 立创·实战派 ESP32-S3 (LCKFB SZPI) DeskPulse and M5Stack PaperS3",
+  "scripts": {
+    "dev": "npx serve ./public -l 5178",
+    "deploy": "npx wrangler pages deploy ./public --project-name lckfb-deskpulse-web"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "LCKFB ESP32-S3 Desk Companion",
+  "version": "v0.2.1",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "./firmware/esp32-s3-szpi-merged.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

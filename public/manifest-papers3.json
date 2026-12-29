@@ -1,0 +1,16 @@
+{
+  "name": "PaperS3 AI Monitor",
+  "version": "v1.0.0",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "./firmware/papers3-ai-monitor-merged.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}

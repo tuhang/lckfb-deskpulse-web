@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DeskPulse — ESP32-S3 桌搭控制台 & 在线刷机</title>
+<link rel="icon" type="image/svg+xml" href="./logo.svg" />
+<link rel="icon" href="./favicon.ico" />
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --surface: #121722;
+    --surface-2: #182030;
+    --border: #243047;
+    --text: #e6edf7;
+    --muted: #8a9bb5;
+    --mint: #2ee8a5;
+    --cyan: #38bdf8;
+    --amber: #ffb830;
+    --coral: #ff4b6e;
+    --violet: #a78bfa;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+  .shell {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 20px 20px 48px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #1b283f, #101726);
+    border: 1px solid #304568;
+    display: grid; place-items: center;
+    font-family: var(--mono); font-weight: 700; color: var(--mint); font-size: 13px;
+  }
+  .brand h1 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+  .brand p { font-size: 12px; color: var(--muted); }
+  .status-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px;
+    font-size: 12px; font-family: var(--mono);
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+  .dot.ok { background: var(--mint); box-shadow: 0 0 8px var(--mint); }
+  .dot.err { background: var(--coral); }
+
+  nav.tabs {
+    display: inline-flex; gap: 4px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 4px; margin-bottom: 18px;
+  }
+  .tab-btn {
+    border: none; background: transparent; color: var(--muted);
+    padding: 7px 14px; border-radius: 7px; font-size: 13px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .tab-btn.active { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 1px #324466; }
+
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .grid-2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+  @media (max-width: 880px) { .grid-2 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px; gap: 10px;
+  }
+  .card-title { font-size: 14px; font-weight: 600; }
+  .card-sub { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+
+  .metrics-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px;
+  }
+  @media (max-width: 600px) { .metrics-grid { grid-template-columns: repeat(2, 1fr); } }
+  .metric {
+    background: var(--surface-2); border: 1px solid #222e44; border-radius: 9px; padding: 10px 12px;
+  }
+  .metric-lbl { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+  .metric-val { font-size: 20px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+  .metric-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+
+  .cores-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  }
+  .core-item {
+    display: flex; align-items: center; gap: 6px; font-size: 11px; font-family: var(--mono); color: var(--muted);
+  }
+  .bar-track { flex: 1; height: 7px; background: #1d273b; border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 3px; transition: width 0.25s; }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  button.btn {
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid #2d3c59; border-radius: 8px;
+    padding: 7px 12px; font-size: 12px; font-weight: 500; cursor: pointer;
+    transition: all 0.15s;
+  }
+  button.btn:hover { border-color: #4c6696; background: #1f2a3e; }
+  button.btn.primary { background: #13382e; border-color: #217a5e; color: var(--mint); }
+  button.btn.active { background: #15324d; border-color: var(--cyan); color: var(--cyan); }
+  button.btn.danger { background: #3b1420; border-color: #7c243a; color: #ff8aa0; }
+
+  .field { margin-bottom: 12px; }
+  .field label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+  input[type="text"], input[type="number"], select {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 7px 10px; font-size: 13px; font-family: var(--mono);
+  }
+  input[type="range"] { width: 100%; accent-color: var(--mint); }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 7px 0; border-bottom: 1px dashed #1f2a3e; font-size: 13px;
+  }
+  .toggle-row:last-child { border-bottom: none; }
+  input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--mint); cursor: pointer; }
+
+  .photos-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px;
+  }
+  .photo-card {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .photo-card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; background: #080b10; cursor: pointer; }
+  .photo-meta { padding: 8px 10px; font-size: 11px; font-family: var(--mono); color: var(--muted); display: flex; justify-content: space-between; }
+
+  .flash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .flash-card {
+    background: var(--surface-2); border: 1px solid #2b3a55; border-radius: 12px; padding: 18px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .flash-card h3 { font-size: 15px; }
+  .flash-card p { font-size: 12px; color: var(--muted); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .endpoint-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .endpoint-bar input { max-width: 260px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand">
+      <img src="./logo.svg" alt="DeskPulse Logo" style="width:36px;height:36px;border-radius:9px;display:block" />
+      <div>
+        <h1>DeskPulse</h1>
+        <p>立创·实战派 ESP32-S3 桌搭控制台 / 自定义回显 / 双设备网页刷机</p>
+      </div>
+    </div>
+    <div class="status-bar">
+      <span class="pill"><span class="dot" id="connDot"></span><span id="connTxt">连接本地 Rust 后台...</span></span>
+      <button class="btn" id="btnPause" onclick="togglePause()">暂停串口</button>
+      <button class="btn" onclick="sendCmd('start_aida64')">启动 AIDA64</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" onclick="openTab('console', this)">实时控制台 & 自定义回显</button>
+    <button class="tab-btn" onclick="openTab('photos', this)">相机相册</button>
+    <button class="tab-btn" onclick="openTab('flasher', this)">网页一键刷机 (Web Flasher)</button>
+  </nav>
+
+  <!-- TAB 1: CONSOLE -->
+  <section id="tab-console" class="tab-pane active">
+    <div class="endpoint-bar">
+      <span style="font-size:12px;color:var(--muted)">Rust 后台地址:</span>
+      <input type="text" id="apiBase" value="" placeholder="http://127.0.0.1:8788" />
+      <button class="btn" onclick="applyApiBase()">应用</button>
+    </div>
+
+    <div class="grid-2">
+      <!-- LEFT: LIVE TELEMETRY -->
+      <div>
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">实时传感器回显</span>
+            <span class="card-sub" id="telemSrc">SOURCE: --</span>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric">
+              <div class="metric-lbl">CPU</div>
+              <div class="metric-val" style="color:var(--mint)" id="mCpu">--%</div>
+              <div class="metric-sub" id="mCpuSub">--C · --GHz · --W</div>
+            </div>
+            <div class="metric">
+              <div class="metric-lbl">GPU / iGPU</div>
+              <div class="metric-val" style="color:var(--cyan)" id="mGpu">--%</div>
+              <div class="metric-sub" id="mGpuSub">--C · --W</div>
+            </div>
+            <div class="metric">
+              <div class="metric-lbl">MEMORY</div>
+              <div class="metric-val" style="color:var(--violet)" id="mRam">--%</div>
+              <div class="metric-sub" id="mRamSub">-- / -- GB</div>
+            </div>
+            <div class="metric">
+              <div class="metric-lbl">NET DOWN / UP</div>
+              <div class="metric-val" style="color:var(--cyan);font-size:16px" id="mNet">--</div>
+              <div class="metric-sub" id="mNetSub">UL: --</div>
+            </div>
+            <div class="metric">
+              <div class="metric-lbl">SSD / DISK</div>
+              <div class="metric-val" style="color:var(--mint)" id="mSsd">--%</div>
+              <div class="metric-sub" id="mSsdSub">--C</div>
+            </div>
+            <div class="metric">
+              <div class="metric-lbl">FAN / POWER</div>
+              <div class="metric-val" style="color:var(--amber)" id="mFan">--</div>
+              <div class="metric-sub" id="mBatSub">BAT --%</div>
+            </div>
+          </div>
+
+          <div class="card-head" style="margin-bottom:8px">
+            <span class="card-sub">12 线程 Per-Core 负载热力</span>
+          </div>
+          <div class="cores-grid" id="coresGrid"></div>
+        </div>
+
+        <!-- QUOTA & LIQUID CONTROL -->
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">重力荧光液位缸（AI 额度 / Token）</span>
+            <button class="btn primary" onclick="saveQuota()">推送并保存</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="field"><label>模型标签</label><input type="text" id="qModel" value="CODEX" /></div>
+            <div class="field"><label>重置倒计时</label><input type="text" id="qReset" value="3h 15m" /></div>
+            <div class="field"><label><span>剩余额度 (%)</span><span id="qAiVal">76%</span></label><input type="range" id="qAi" min="0" max="100" value="76" oninput="document.getElementById('qAiVal').textContent=this.value+'%'" /></div>
+            <div class="field"><label><span>今日 Token (%)</span><span id="qTokVal">34%</span></label><input type="range" id="qTok" min="0" max="100" value="34" oninput="document.getElementById('qTokVal').textContent=this.value+'%'" /></div>
+          </div>
+          <div class="field"><label>今日 Token 消耗 (K)</label><input type="number" id="qTokK" value="148" /></div>
+        </div>
+      </div>
+
+      <!-- RIGHT: CUSTOMIZE DISPLAY & CONTROLS -->
+      <div>
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">硬件模式与风格</span>
+            <span class="card-sub" id="curRotLbl">ROT: --</span>
+          </div>
+          <div class="field">
+            <label>当前模式</label>
+            <div class="btn-row" id="modeBtns">
+              <button class="btn" data-mode="0" onclick="setMode(0)">0 监控</button>
+              <button class="btn" data-mode="1" onclick="setMode(1)">1 液位缸</button>
+              <button class="btn" data-mode="2" onclick="setMode(2)">2 红绿灯</button>
+              <button class="btn" data-mode="3" onclick="setMode(3)">3 沙漏</button>
+              <button class="btn" data-mode="4" onclick="setMode(4)">4 相机</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>监控模式视觉风格</label>
+            <div class="btn-row" id="styleBtns">
+              <button class="btn" data-style="0" onclick="setStyle(0)">Style A · btop++ 热力曲线</button>
+              <button class="btn" data-style="1" onclick="setStyle(1)">Style D · 复古磷光 CRT</button>
+            </div>
+          </div>
+          <div class="field">
+            <label><span>屏幕亮度</span><span id="brightVal">88%</span></label>
+            <input type="range" id="cfgBright" min="10" max="100" value="88"
+                   oninput="document.getElementById('brightVal').textContent=this.value+'%'"
+                   onchange="pushConfig()" />
+          </div>
+          <div class="field">
+            <label>自定义监控标题（留空显示 AIDA64 / WIN）</label>
+            <input type="text" id="cfgTitle" placeholder="例如 MY-PC" onchange="pushConfig()" />
+          </div>
+
+          <div class="toggle-row"><span>显示 12 核热力条 (btop++)</span><input type="checkbox" id="cfgCores" checked onchange="pushConfig()" /></div>
+          <div class="toggle-row"><span>显示双向实时网速波形</span><input type="checkbox" id="cfgNet" checked onchange="pushConfig()" /></div>
+          <div class="toggle-row"><span>显示 SSD 磁盘进度条</span><input type="checkbox" id="cfgSsd" checked onchange="pushConfig()" /></div>
+          <div class="toggle-row"><span>陀螺仪自动旋转</span><input type="checkbox" id="cfgAutoRot" checked onchange="pushConfig()" /></div>
+          <div class="toggle-row"><span>上下 180° 方向纠偏翻转</span><input type="checkbox" id="cfgRotInv" onchange="pushConfig()" /></div>
+
+          <div class="field" style="margin-top:10px">
+            <label>手动锁定方向（关闭自动旋转后生效）</label>
+            <div class="btn-row">
+              <button class="btn" onclick="lockRot(1)">横屏 90°</button>
+              <button class="btn" onclick="lockRot(3)">横屏 270°</button>
+              <button class="btn" onclick="lockRot(0)">竖屏 0°</button>
+              <button class="btn" onclick="lockRot(2)">竖屏 180°</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">勿扰红绿灯快捷控制</span>
+          </div>
+          <div class="btn-row" style="margin-bottom:10px">
+            <button class="btn primary" onclick="setDnd('GREEN','AVAILABLE','OPEN TO CHAT')">🟢 空闲</button>
+            <button class="btn" style="color:var(--amber);border-color:#705214" onclick="setDnd('YELLOW','FOCUSING','WAIT / APPROVAL')">🟡 专注 / 待审批</button>
+            <button class="btn danger" onclick="setDnd('RED','DO NOT DISTURB','ON AIR / BUSY')">🔴 勿扰</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: PHOTOS -->
+  <section id="tab-photos" class="tab-pane">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">复古 CCD 相机照片（自动按拍摄姿态旋正保存）</span>
+        <div class="btn-row">
+          <button class="btn primary" onclick="sendCmd('shutter')">📸 远程拍一张</button>
+          <button class="btn" onclick="sendCmd('open_photos')">📁 打开本地目录</button>
+        </div>
+      </div>
+      <div class="photos-grid" id="photosGrid">
+        <p class="hint">暂无照片，点击上方「远程拍一张」或在开发板相机模式轻触屏幕拍照。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: WEB FLASHER -->
+  <section id="tab-flasher" class="tab-pane">
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title">浏览器免装环境一键刷机（Chrome / Edge Web Serial）</span>
+      </div>
+      <div class="flash-grid">
+        <div class="flash-card">
+          <h3>立创·实战派 ESP32-S3 (V1.0)</h3>
+          <p>五合一桌搭固件：AIDA64 btop++/CRT 监控 · 重力荧光液位缸 · 红绿灯勿扰 · 避线翻转沙漏 · 旋正 CCD 相机。烧录前若后台运行中，请先点击右上角「暂停串口」。</p>
+          <div>
+            <esp-web-install-button manifest="./manifest-szpi.json">
+              <button slot="activate" class="btn primary">⚡ 一键刷入立创实战派 ESP32-S3</button>
+            </esp-web-install-button>
+          </div>
+        </div>
+        <div class="flash-card">
+          <h3>M5Stack PaperS3 (AI Monitor)</h3>
+          <p>电子墨水屏 AI 额度与桌面看板独立刷机入口（来自 PaperS3 AI Monitor 发行固件）。将 Release 合并包放入 <code>public/firmware/</code> 即可免环境直刷。</p>
+          <div>
+            <esp-web-install-button manifest="./manifest-papers3.json">
+              <button slot="activate" class="btn active">⚡ 一键刷入 PaperS3 固件</button>
+            </esp-web-install-button>
+          </div>
+        </div>
+      </div>
+      <p class="hint">提示：Web Serial 仅在 <code>http://127.0.0.1</code>、<code>localhost</code> 或 <code>HTTPS</code> 页面下可用；刷机时请使用支持数据传输的 Type-C 线。</p>
+    </div>
+  </section>
+</div>
+
+<script>
+let API_BASE = (location.origin.startsWith('http://127.0.0.1') || location.origin.startsWith('http://localhost'))
+  ? location.origin
+  : (localStorage.getItem('esp32_api_base') || 'http://127.0.0.1:8788');
+document.getElementById('apiBase').value = API_BASE;
+
+let isPaused = false;
+let syncedInitialForm = false;
+
+function applyApiBase() {
+  API_BASE = document.getElementById('apiBase').value.trim().replace(/\/$/, '') || 'http://127.0.0.1:8788';
+  localStorage.setItem('esp32_api_base', API_BASE);
+  syncedInitialForm = false;
+  pollStatus();
+}
+
+function openTab(id, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+}
+
+function fmtRate(kbs) {
+  if (kbs >= 1000) return (kbs / 1024).toFixed(1) + ' MB/s';
+  if (kbs >= 10) return Math.round(kbs) + ' KB/s';
+  return kbs.toFixed(1) + ' KB/s';
+}
+
+function heatColor(v) {
+  if (v >= 80) return '#ff4b6e';
+  if (v >= 55) return '#ffb830';
+  return '#2ee8a5';
+}
+
+async function apiPost(path, obj) {
+  try {
+    await fetch(API_BASE + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(obj),
+    });
+  } catch (e) { console.error(e); }
+}
+
+async function togglePause() {
+  await apiPost('/api/cmd', { action: isPaused ? 'resume' : 'pause' });
+  pollStatus();
+}
+
+async function sendCmd(action) {
+  await apiPost('/api/cmd', { action });
+  setTimeout(pollStatus, 600);
+}
+
+async function setMode(m) {
+  await apiPost('/api/config', { mode: m });
+  pollStatus();
+}
+
+async function setStyle(s) {
+  await apiPost('/api/config', { mode: 0, style: s });
+  pollStatus();
+}
+
+async function lockRot(r) {
+  document.getElementById('cfgAutoRot').checked = false;
+  await apiPost('/api/config', { auto_rot: false, rot: r });
+  pollStatus();
+}
+
+async function setDnd(state, lbl, sub) {
+  await apiPost('/api/config', { mode: 2, dnd: state, dnd_lbl: lbl, dnd_sub: sub });
+  pollStatus();
+}
+
+async function pushConfig() {
+  await apiPost('/api/config', {
+    bright: Number(document.getElementById('cfgBright').value),
+    title: document.getElementById('cfgTitle').value.trim(),
+    show_cores: document.getElementById('cfgCores').checked,
+    show_net: document.getElementById('cfgNet').checked,
+    show_ssd: document.getElementById('cfgSsd').checked,
+    auto_rot: document.getElementById('cfgAutoRot').checked,
+    rot_inv: document.getElementById('cfgRotInv').checked,
+  });
+}
+
+async function saveQuota() {
+  await apiPost('/api/quota', {
+    model: document.getElementById('qModel').value.trim() || 'CODEX',
+    reset_in: document.getElementById('qReset').value.trim() || '3h 15m',
+    ai_quota_pct: Number(document.getElementById('qAi').value),
+    token_pct: Number(document.getElementById('qTok').value),
+    tokens_k: Number(document.getElementById('qTokK').value),
+  });
+}
+
+let lastPhotoSig = '';
+async function pollStatus() {
+  try {
+    const res = await fetch(API_BASE + '/api/status');
+    const d = await res.json();
+    isPaused = !!d.paused;
+
+    const dot = document.getElementById('connDot');
+    dot.className = 'dot ' + (d.connected ? 'ok' : (d.paused ? '' : 'err'));
+    document.getElementById('connTxt').textContent = d.status || (d.connected ? '已连接' : '未连接');
+    document.getElementById('btnPause').textContent = isPaused ? '▶ 恢复串口' : '⏸ 暂停串口 (方便烧录)';
+
+    const t = d.telemetry || {};
+    document.getElementById('telemSrc').textContent = 'SOURCE: ' + (t.src || '--');
+    document.getElementById('mCpu').textContent = (t.cpu_u ?? 0).toFixed(0) + '%';
+    document.getElementById('mCpuSub').textContent = `${(t.cpu_t||0).toFixed(0)}°C · ${((t.cpu_c||0)/1000).toFixed(2)}GHz · ${(t.cpu_w||0).toFixed(1)}W`;
+    document.getElementById('mGpu').textContent = (t.gpu_u ?? 0).toFixed(0) + '%';
+    document.getElementById('mGpuSub').textContent = `${(t.gpu_t||0).toFixed(0)}°C · ${(t.gpu_w||0).toFixed(1)}W`;
+    document.getElementById('mRam').textContent = (t.ram_u ?? 0).toFixed(0) + '%';
+    document.getElementById('mRamSub').textContent = `${(t.ram_g||0).toFixed(1)} / ${(t.ram_t||0).toFixed(0)} GB`;
+    document.getElementById('mNet').textContent = '▼ ' + fmtRate(t.net_dk || 0);
+    document.getElementById('mNetSub').textContent = '▲ ' + fmtRate(t.net_uk || 0);
+    document.getElementById('mSsd').textContent = (t.ssd_u ?? 0).toFixed(0) + '%';
+    document.getElementById('mSsdSub').textContent = `${(t.ssd_t||0).toFixed(0)}°C · R:${(t.ssd_r||0).toFixed(1)} W:${(t.ssd_w||0).toFixed(1)}`;
+    document.getElementById('mFan').textContent = (t.fan || 0) > 0 ? (t.fan + ' RPM') : ((t.bat||100) + '%');
+    document.getElementById('mBatSub').textContent = t.ac ? 'AC POWER' : ('BAT ' + (t.bat||0) + '%');
+
+    // 12-core bars
+    const cores = (t.cores && t.cores.length) ? t.cores : [];
+    const cg = document.getElementById('coresGrid');
+    if (cores.length) {
+      cg.innerHTML = cores.map((v, i) => `
+        <div class="core-item">
+          <span style="width:20px">C${i}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${v}%;background:${heatColor(v)}"></div></div>
+          <span style="width:24px;text-align:right">${v}%</span>
+        </div>`).join('');
+    } else {
+      cg.innerHTML = '<div class="hint" style="grid-column:1/-1;margin:0">等待 AIDA64 共享内存提供 12 线程每核数据...</div>';
+    }
+
+    // Highlight active mode & style
+    const c = d.config || {};
+    document.getElementById('curRotLbl').textContent = 'ROT: ' + ['0° 竖', '90° 横', '180° 竖', '270° 横'][c.rot || 0];
+    document.querySelectorAll('#modeBtns .btn').forEach(b => b.classList.toggle('active', Number(b.dataset.mode) === c.mode));
+    document.querySelectorAll('#styleBtns .btn').forEach(b => b.classList.toggle('active', Number(b.dataset.style) === c.style));
+
+    if (!syncedInitialForm && d.config && d.quota) {
+      syncedInitialForm = true;
+      document.getElementById('cfgBright').value = c.bright;
+      document.getElementById('brightVal').textContent = c.bright + '%';
+      document.getElementById('cfgTitle').value = c.title || '';
+      document.getElementById('cfgCores').checked = !!c.show_cores;
+      document.getElementById('cfgNet').checked = !!c.show_net;
+      document.getElementById('cfgSsd').checked = !!c.show_ssd;
+      document.getElementById('cfgAutoRot').checked = !!c.auto_rot;
+      document.getElementById('cfgRotInv').checked = !!c.rot_inv;
+
+      document.getElementById('qModel').value = d.quota.model || 'CODEX';
+      document.getElementById('qReset').value = d.quota.reset_in || '3h 15m';
+      document.getElementById('qAi').value = d.quota.ai_quota_pct;
+      document.getElementById('qAiVal').textContent = Math.round(d.quota.ai_quota_pct) + '%';
+      document.getElementById('qTok').value = d.quota.token_pct;
+      document.getElementById('qTokVal').textContent = Math.round(d.quota.token_pct) + '%';
+      document.getElementById('qTokK').value = d.quota.tokens_k;
+    }
+
+    // Photo gallery
+    const photos = d.photos || [];
+    const sig = photos.map(p => p.name).join('|');
+    if (sig !== lastPhotoSig) {
+      lastPhotoSig = sig;
+      const pg = document.getElementById('photosGrid');
+      if (!photos.length) {
+        pg.innerHTML = '<p class="hint">暂无照片，点击上方「远程拍一张」或在开发板相机模式轻触屏幕拍照。</p>';
+      } else {
+        pg.innerHTML = photos.map(p => `
+          <div class="photo-card">
+            <img src="${API_BASE}/api/photos/${encodeURIComponent(p.name)}" alt="${p.name}" onclick="window.open(this.src,'_blank')" />
+            <div class="photo-meta"><span>${p.name}</span><span>${(p.size/1024).toFixed(1)}KB</span></div>
+          </div>`).join('');
+      }
+    }
+  } catch (e) {
+    document.getElementById('connDot').className = 'dot err';
+    document.getElementById('connTxt').textContent = '未检测到本地 Rust 后台 (' + API_BASE + ')';
+  }
+}
+
+pollStatus();
+setInterval(pollStatus, 1000);
+</script>
+</body>
+</html>

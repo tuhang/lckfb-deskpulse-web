@@ -270,13 +270,15 @@
             <span class="card-sub" id="curRotLbl">ROT: --</span>
           </div>
           <div class="field">
-            <label>当前模式</label>
+            <label>当前模式（7 合 1）</label>
             <div class="btn-row" id="modeBtns">
               <button class="btn" data-mode="0" onclick="setMode(0)">0 监控</button>
               <button class="btn" data-mode="1" onclick="setMode(1)">1 液位缸</button>
               <button class="btn" data-mode="2" onclick="setMode(2)">2 红绿灯</button>
               <button class="btn" data-mode="3" onclick="setMode(3)">3 沙漏</button>
               <button class="btn" data-mode="4" onclick="setMode(4)">4 相机</button>
+              <button class="btn" data-mode="5" onclick="setMode(5)">5 音乐频谱</button>
+              <button class="btn" data-mode="6" onclick="setMode(6)">6 心流/Orca</button>
             </div>
           </div>
           <div class="field">
@@ -302,6 +304,13 @@
           <div class="toggle-row"><span>显示 SSD 磁盘进度条</span><input type="checkbox" id="cfgSsd" checked onchange="pushConfig()" /></div>
           <div class="toggle-row"><span>陀螺仪自动旋转</span><input type="checkbox" id="cfgAutoRot" checked onchange="pushConfig()" /></div>
           <div class="toggle-row"><span>上下 180° 方向纠偏翻转</span><input type="checkbox" id="cfgRotInv" onchange="pushConfig()" /></div>
+          <div class="toggle-row"><span>红绿灯自动联动 Orca Agent 状态</span><input type="checkbox" id="cfgOrcaAuto" checked onchange="pushConfig()" /></div>
+          <div class="field" style="margin-top:8px">
+            <label><span>久坐护眼提醒阈值 (分钟)</span><span id="sitLimVal">45m</span></label>
+            <input type="range" id="cfgSitLim" min="15" max="90" step="5" value="45"
+                   oninput="document.getElementById('sitLimVal').textContent=this.value+'m'"
+                   onchange="pushConfig()" />
+          </div>
 
           <div class="field" style="margin-top:10px">
             <label>手动锁定方向（关闭自动旋转后生效）</label>
@@ -310,6 +319,50 @@
               <button class="btn" onclick="lockRot(3)">横屏 270°</button>
               <button class="btn" onclick="lockRot(0)">竖屏 0°</button>
               <button class="btn" onclick="lockRot(2)">竖屏 180°</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">正在播放（封面 · 同步歌词 · 切歌）</span>
+            <span class="card-sub" id="mediaState">IDLE</span>
+          </div>
+          <div style="display:flex;gap:12px;align-items:center;margin-bottom:10px">
+            <img id="mediaCover" src="./logo.svg" alt="Cover" style="width:58px;height:58px;border-radius:8px;object-fit:cover;border:1px solid var(--border)" />
+            <div style="min-width:0;flex:1">
+              <div id="mediaTitle" style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">未检测到正在播放媒体</div>
+              <div id="mediaArtist" style="font-size:11px;color:var(--muted);margin-top:2px">--</div>
+              <div id="mediaLyric" style="font-size:12px;color:var(--cyan);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">♪ 等待歌词同步...</div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn" onclick="sendCmd('media_prev')">⏮ 上一曲</button>
+            <button class="btn primary" onclick="sendCmd('media_play')">⏯ 播放 / 暂停</button>
+            <button class="btn" onclick="sendCmd('media_next')">⏭ 下一曲</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">心流 KPM / 久坐护眼 & Orca 联动</span>
+            <button class="btn" onclick="sendCmd('sit_reset')">重置久坐计时</button>
+          </div>
+          <div class="metrics-grid" style="margin-bottom:8px">
+            <div class="metric">
+              <div class="metric-lbl">TYPING KPM</div>
+              <div class="metric-val" style="color:var(--mint)" id="fKpm">0</div>
+              <div class="metric-sub" id="fKeys">KEYS 0 · PK 0</div>
+            </div>
+            <div class="metric">
+              <div class="metric-lbl">SIT / EYES</div>
+              <div class="metric-val" style="color:var(--amber)" id="fSit">0m</div>
+              <div class="metric-sub" id="fSitSub">LIMIT 45m</div>
+            </div>
+            <div class="metric">
+              <div class="metric-lbl">ORCA AGENTS</div>
+              <div class="metric-val" style="color:var(--cyan);font-size:16px" id="fOrca">--</div>
+              <div class="metric-sub" id="fOrcaWs">--</div>
             </div>
           </div>
         </div>
@@ -460,6 +513,8 @@ async function pushConfig() {
     show_ssd: document.getElementById('cfgSsd').checked,
     auto_rot: document.getElementById('cfgAutoRot').checked,
     rot_inv: document.getElementById('cfgRotInv').checked,
+    orca_auto: document.getElementById('cfgOrcaAuto').checked,
+    sit_limit_min: Number(document.getElementById('cfgSitLim').value),
   });
 }
 
@@ -530,6 +585,10 @@ async function pollStatus() {
       document.getElementById('cfgSsd').checked = !!c.show_ssd;
       document.getElementById('cfgAutoRot').checked = !!c.auto_rot;
       document.getElementById('cfgRotInv').checked = !!c.rot_inv;
+      document.getElementById('cfgOrcaAuto').checked = d.orca_auto !== false;
+      const sl = d.sit_limit_min || 45;
+      document.getElementById('cfgSitLim').value = sl;
+      document.getElementById('sitLimVal').textContent = sl + 'm';
 
       document.getElementById('qModel').value = d.quota.model || 'CODEX';
       document.getElementById('qReset').value = d.quota.reset_in || '3h 15m';
@@ -539,6 +598,22 @@ async function pollStatus() {
       document.getElementById('qTokVal').textContent = Math.round(d.quota.token_pct) + '%';
       document.getElementById('qTokK').value = d.quota.tokens_k;
     }
+
+    // Now Playing Media + Focus Flow + Orca
+    const m = d.media || {};
+    document.getElementById('mediaState').textContent = m.active ? (m.playing ? 'PLAYING' : 'PAUSED') : 'IDLE';
+    document.getElementById('mediaTitle').textContent = m.title || '未检测到正在播放媒体';
+    document.getElementById('mediaArtist').textContent = m.artist || '--';
+    document.getElementById('mediaLyric').textContent = m.lyric ? ('♪ ' + m.lyric) : '♪ 暂无同步歌词';
+    document.getElementById('mediaCover').src = m.cover_png ? ('data:image/png;base64,' + m.cover_png) : './logo.svg';
+
+    const f = d.flow || {};
+    document.getElementById('fKpm').textContent = f.kpm ?? 0;
+    document.getElementById('fKeys').textContent = `KEYS ${f.keys_today || 0} · PK ${f.kpm_peak || 0}`;
+    document.getElementById('fSit').textContent = (f.sit_min ?? 0) + 'm';
+    document.getElementById('fSitSub').textContent = (f.sit_alert ? '⚠ 起身休息! ' : 'LIMIT ') + (f.sit_limit_min || 45) + 'm';
+    document.getElementById('fOrca').textContent = f.orca_online ? `R:${f.orca_running} W:${f.orca_waiting}` : 'OFFLINE';
+    document.getElementById('fOrcaWs').textContent = f.orca_online ? `${f.orca_workspace} · D:${f.orca_done}` : '未连接 Orca';
 
     // Photo gallery
     const photos = d.photos || [];
